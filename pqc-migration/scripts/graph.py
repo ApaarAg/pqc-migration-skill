@@ -29,7 +29,18 @@ def score_finding(finding):
     else:
         exposure = "application"
 
-    if category in ("key-exchange", "encryption"):
+    if rule == "tls-groups-pq":
+        # already PQ hybrid: informational finding, not a confidentiality hazard
+        urgency = "pqc_ready"
+    elif rule == "tls-pinning":
+        # pinning review note (CA distrust timeline): not a confidentiality hazard
+        urgency = "ca_rotation_review"
+    elif rule == "pqc-present":
+        urgency = "inventory"
+    elif rule in ("pairing-ecc", "deprecated-dh", "dsa-keygen", "dsa-sign"):
+        # USG Dec 30, 2026 joint statement: mitigate immediately
+        urgency = "immediate_mitigation"
+    elif category in ("key-exchange", "encryption"):
         urgency = "confidentiality_hndl"
     elif rule == "jwt-sig":
         urgency = "short_lived_auth"
@@ -41,11 +52,11 @@ def score_finding(finding):
     if (
         conf == "low"
         or path_type in ("tests", "docs", "vendored")
-        or rule in ("pqc-present", "tls-groups-pq")
+        or rule in ("pqc-present", "tls-groups-pq", "backup-upload")
         or sev == "INFO"
     ):
         bucket = "SKIPPED"
-    elif urgency == "confidentiality_hndl" and sev in ("HIGH", "MEDIUM"):
+    elif urgency in ("confidentiality_hndl", "immediate_mitigation") and sev in ("HIGH", "MEDIUM"):
         bucket = "DO NOW"
     elif urgency == "short_lived_auth":
         bucket = "KEEP FLEXIBLE"
@@ -62,14 +73,39 @@ def score_finding(finding):
     }
 
 
-def _collect_python_edges(repo_root, findings, skip_dirs):
-    py_files = sorted({f["file"].replace("\\", "/") for f in findings if f["file"].endswith(".py")})
+def _collect_python_edges(repo_root, findings, skip_dirs, python_edges=None, allowed_files=None):
+    allowed_set = None if allowed_files is None else {p.replace("\\", "/") for p in allowed_files}
+    py_files = sorted({
+        rel
+        for f in findings
+        for rel in (f["file"].replace("\\", "/"),)
+        if rel.endswith(".py") and (allowed_set is None or rel in allowed_set)
+    })
     if not py_files:
         return []
-    import ast_python  # noqa: F401
-    root_real = os.path.realpath(repo_root)
     edges = []
     seen = set()
+    if python_edges is not None:
+        norm_cache = {k.replace("\\", "/"): v for k, v in python_edges.items()}
+        for rel in py_files:
+            parts = rel.split("/")
+            if any(p in skip_dirs or p == ".." for p in parts):
+                continue
+            for mod, sym, rid, ln in (norm_cache.get(rel) or ()):
+                key = (rel, mod, sym, rid, ln)
+                if key not in seen:
+                    seen.add(key)
+                    edges.append({
+                        "from": f"file:{rel}",
+                        "to": f"rule:{rid}",
+                        "relation": "imports_crypto",
+                        "module": mod,
+                        "symbol": sym,
+                        "line": ln,
+                    })
+        return edges
+    import ast_python  # noqa: F401
+    root_real = os.path.realpath(repo_root)
     for rel in py_files:
         parts = rel.split("/")
         if any(p in skip_dirs or p == ".." for p in parts):
@@ -108,9 +144,18 @@ def _collect_python_edges(repo_root, findings, skip_dirs):
     return edges
 
 
-def build_graph(findings, repo_root, files_scanned, skill_version="1.0.1"):
+def build_graph(
+    findings,
+    repo_root,
+    files_scanned,
+    skill_version="1.0.1",
+    lockfiles=None,
+    lockfile_deps=None,
+    python_edges=None,
+    allowed_files=None,
+):
     """Build deterministic cryptographic dependency graph and contextual risk summary."""
-    import cbom
+    allowed_set = None if allowed_files is None else {p.replace("\\", "/") for p in allowed_files}
 
     nodes = {}
     edges = []
@@ -142,7 +187,20 @@ def build_graph(findings, repo_root, files_scanned, skill_version="1.0.1"):
             "risk_score": risk["risk_score"],
         })
 
-    deps = cbom.extract_lockfile_deps(repo_root, SKIP_DIRS)
+    if lockfile_deps is not None:
+        deps = lockfile_deps
+    else:
+        import cbom
+        if lockfiles is not None:
+            lf_list = [p.replace("\\", "/") for p in lockfiles]
+            if allowed_set is not None:
+                lf_list = [p for p in lf_list if p in allowed_set]
+            deps = cbom.extract_lockfile_deps(repo_root, SKIP_DIRS, lockfiles=lf_list)
+        else:
+            deps = cbom.extract_lockfile_deps(repo_root, SKIP_DIRS)
+    if allowed_set is not None:
+        deps = [d for d in deps if d["lockfile"].replace("\\", "/") in allowed_set]
+
     for d in deps:
         lf_id = f"file:{d['lockfile']}"
         lib_id = f"lib:{d['ecosystem']}:{d['name']}@{d['version']}"
@@ -163,14 +221,20 @@ def build_graph(findings, repo_root, files_scanned, skill_version="1.0.1"):
             "pqc_status": d["pqc_status"],
         })
 
-    for py_e in _collect_python_edges(repo_root, findings, SKIP_DIRS):
+    for py_e in _collect_python_edges(
+        repo_root,
+        findings,
+        SKIP_DIRS,
+        python_edges=python_edges,
+        allowed_files=allowed_set,
+    ):
         if py_e["from"] not in nodes:
             nodes[py_e["from"]] = {"id": py_e["from"], "kind": "file", "label": py_e["from"][5:]}
         if py_e["to"] not in nodes:
             nodes[py_e["to"]] = {"id": py_e["to"], "kind": "crypto_rule", "label": py_e["to"][5:]}
         edges.append(py_e)
 
-    edges.sort(key=lambda e: (e["from"], e["relation"], e["to"]))
+    edges.sort(key=lambda e: (e["from"], e["relation"], e["to"], e.get("line", 0), e.get("module", ""), e.get("symbol", "")))
     node_list = [nodes[k] for k in sorted(nodes)]
 
     bucket_counts = {"DO NOW": 0, "PLAN LATER": 0, "KEEP FLEXIBLE": 0, "SKIPPED": 0}
@@ -198,19 +262,27 @@ def _safe_id(raw):
     return f"{slug}_{digest}"
 
 
+_MERMAID_ESCAPES = {
+    "#": "&#35;",
+    "%": "&#37;",
+    ";": "&#59;",
+    "{": "&#123;",
+    "}": "&#125;",
+    '"': "#quot;",
+    "<": "#lt;",
+    ">": "#gt;",
+    "|": "&#124;",
+    "[": "&#91;",
+    "]": "&#93;",
+    "`": "&#96;",
+}
+_MERMAID_ESCAPE_RX = re.compile("|".join(re.escape(k) for k in _MERMAID_ESCAPES))
+
+
 def _escape_mermaid_label(raw):
+    # Single-pass substitution prevents double-escaping entities containing '#' or ';'.
     txt = str(raw).replace("\r", " ").replace("\n", " ")
-    for ch, rep in (
-        ('"', "#quot;"),
-        ("<", "#lt;"),
-        (">", "#gt;"),
-        ("|", "&#124;"),
-        ("[", "&#91;"),
-        ("]", "&#93;"),
-        ("`", "&#96;"),
-    ):
-        txt = txt.replace(ch, rep)
-    return txt
+    return _MERMAID_ESCAPE_RX.sub(lambda m: _MERMAID_ESCAPES[m.group(0)], txt)
 
 
 def render_mermaid(graph_data):
