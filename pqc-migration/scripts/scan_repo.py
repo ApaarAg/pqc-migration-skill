@@ -125,7 +125,8 @@ RULES = [
      r"(\b(?:RS256|RS384|RS512|PS256|PS384|PS512|ES256|ES384|ES512|EdDSA|jwtVerify|SignJWT|createRemoteJWKSet|importPKCS8|importSPKI|importJWK)\b|(?:SUPPORTED_ALGORITHM_IDS|pubKeyCredParams)[^\n]*\[[^\]]*(?:-7|-8|-257|-35|-36|-37)\b)",
      "JWT/JOSE signature algorithm. Keep algorithm configurable; note ES256/EdDSA use <384-bit curves deprecated NOW (disallowed after Dec 31, 2027 per NIST).", None),
     ("rsa-sign", "signature", "MEDIUM",
-     r"(SignPKCS1v15|VerifyPKCS1v15|SignPSS|VerifyPSS|\bpadding\.(?:PSS|PKCS1v15)\b|SHA\d+withRSA|SHA\d+withECDSA|createSign\(|createVerify\(|RSA_sign|rsa\.sign|rsa\.verify|\becdsa\.(?:Sign(?:ASN1)?|Verify(?:ASN1)?)\(|\bx509\.(?:(?:SHA(?:1|256|384|512)|MD5)WithRSA(?:PSS)?|ECDSAWithSHA(?:1|256|384|512)|DSAWithSHA(?:1|256)|PureEd25519)\b|\bed25519\.(?:Sign|Verify)\(|aws_lc_rs::signature::(?:EcdsaKeyPair|Ed25519KeyPair|RsaKeyPair)|ring::signature|"
+     r"(SignPKCS1v15|VerifyPKCS1v15|SignPSS|VerifyPSS|\bpadding\.PSS\b|\.(?:sign|verify)\([^\n]*\bpadding\.PKCS1v15\b|SHA\d+withRSA|SHA\d+withECDSA|createSign\(|createVerify\(|\bcrypto\.(?:sign|verify)\(|RSA_sign|rsa\.sign|rsa\.verify|\becdsa\.(?:Sign(?:ASN1)?|Verify(?:ASN1)?)\(|\bx509\.(?:(?:SHA(?:1|256|384|512)|MD5)WithRSA(?:PSS)?|ECDSAWithSHA(?:1|256|384|512)|DSAWithSHA(?:1|256)|PureEd25519)\b|"
+     r"\bed25519\.(?:Sign|Verify)\(|aws_lc_rs::signature::(?:EcdsaKeyPair|Ed25519KeyPair|RsaKeyPair)|ring::signature|"
      r"\.(?:sign|verify)\(\s*OpenSSL::Digest\b|Crypto\.Signature\.(?:pkcs1_15|pss)\b|from\s+Crypto\.Signature\s+import\s+(?:[^\n#]*,\s*)?(?:pkcs1_15|pss)\b|\b(?:openssl_sign|openssl_verify|sodium_crypto_sign_detached|sodium_crypto_sign_verify_detached)\s*\(|ssh-rsa(?!\s+AAAA)|ecdsa-sha2(?!-\S+\s+AAAA)(?!\s+AAAA))",
      "Classical asymmetric signing/verification. Long-lived signatures (code, firmware, documents) are higher priority.", None),
     ("codesign", "signature", "MEDIUM",
@@ -267,7 +268,7 @@ _RULE_KEYWORDS = {
                 "jwtverify", "signjwt", "createremotejwkset", "importpkcs8", "importspki", "importjwk",
                 "supported_algorithm_ids", "pubkeycredparams"),
     "rsa-sign": ("signpkcs1v15", "verifypkcs1v15", "signpss", "verifypss", "padding.pss", "padding.pkcs1v15",
-                 "withrsa", "withecdsa", "createsign(", "createverify(", "rsa_sign",
+                 "withrsa", "withecdsa", "createsign(", "createverify(", "crypto.sign(", "crypto.verify(", "rsa_sign",
                  "rsa.sign", "rsa.verify", "ecdsa.", "x509.", "ed25519.",
                  "aws_lc_rs::signature", "ring::signature",
                  "crypto.signature", "openssl::digest", "openssl_sign", "openssl_verify",
