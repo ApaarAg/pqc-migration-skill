@@ -205,9 +205,9 @@ def build_graph(
     if buckets is not None:
         buckets = parse_buckets(buckets)
     if min_risk is not None and (
-        isinstance(min_risk, bool) or not isinstance(min_risk, (int, float)) or not 0 <= min_risk <= 100
+        isinstance(min_risk, bool) or not isinstance(min_risk, int) or not 0 <= min_risk <= 100
     ):
-        raise ValueError(f"min_risk must be a number between 0 and 100, got {min_risk!r}")
+        raise ValueError(f"min_risk must be an integer between 0 and 100, got {min_risk!r}")
 
     allowed_set = None if allowed_files is None else {p.replace("\\", "/") for p in allowed_files}
 

@@ -538,7 +538,7 @@ class TestGraphFilters(unittest.TestCase):
     def test_build_graph_rejects_invalid_filters(self):
         for filters in (
             {"buckets": ["NOPE"]}, {"buckets": [""]}, {"buckets": []},
-            {"min_risk": -1}, {"min_risk": 101}, {"min_risk": 150}, {"min_risk": float("nan")},
+            {"min_risk": -1}, {"min_risk": 101}, {"min_risk": 150}, {"min_risk": 65.5},
             {"min_risk": True}, {"min_risk": False}, {"min_risk": "50"},
         ):
             with self.subTest(filters=filters):
