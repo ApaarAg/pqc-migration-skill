@@ -16,11 +16,18 @@ VALID_BUCKETS = ("DO NOW", "PLAN LATER", "KEEP FLEXIBLE", "SKIPPED")
 
 
 def parse_buckets(values):
-    """Normalize bucket names given as repeated and/or comma-separated strings (case-insensitive)."""
+    """Return the set of bucket names in one string or an iterable of strings.
+
+    Names are case-insensitive and can be comma-separated. Raises ValueError for an unknown or missing name.
+    """
+    if isinstance(values, str):
+        values = [values]
     names = [part.strip().upper() for value in values for part in value.split(",")]
     for name in names:
         if name not in VALID_BUCKETS:
             raise ValueError(f"unknown bucket {name!r} (choose from: {', '.join(VALID_BUCKETS)})")
+    if not names:
+        raise ValueError(f"no bucket given (choose from: {', '.join(VALID_BUCKETS)})")
     return set(names)
 
 
@@ -191,8 +198,17 @@ def build_graph(
     """Build deterministic cryptographic dependency graph and contextual risk summary.
 
     `buckets` (names from VALID_BUCKETS) and `min_risk` (0-100) limit the graph to matching
-    findings and what is connected to them. With both None the graph is unfiltered.
+    findings and what is connected to them; invalid values raise ValueError. With both None the
+    graph is unfiltered. `min_risk=0` keeps every finding but is still a filter, so libraries of
+    files without findings are left out.
     """
+    if buckets is not None:
+        buckets = parse_buckets(buckets)
+    if min_risk is not None and (
+        isinstance(min_risk, bool) or not isinstance(min_risk, (int, float)) or not 0 <= min_risk <= 100
+    ):
+        raise ValueError(f"min_risk must be a number between 0 and 100, got {min_risk!r}")
+
     allowed_set = None if allowed_files is None else {p.replace("\\", "/") for p in allowed_files}
 
     nodes = {}

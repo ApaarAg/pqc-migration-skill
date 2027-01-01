@@ -504,7 +504,6 @@ class TestGraphFilters(unittest.TestCase):
         self.assert_consistent(g)
 
     def test_min_risk_boundaries(self):
-        self.assertEqual(self.build(min_risk=0)["summary"]["buckets"], self.build()["summary"]["buckets"])
         for min_risk, expected in ((65, 3), (66, 2), (90, 2), (91, 1), (100, 1)):
             with self.subTest(min_risk=min_risk):
                 g = self.build(min_risk=min_risk)
@@ -512,6 +511,39 @@ class TestGraphFilters(unittest.TestCase):
                 self.assertEqual(len(uses), expected)
                 self.assertTrue(all(e["risk_score"] >= min_risk for e in uses))
                 self.assert_consistent(g)
+
+    def test_min_risk_zero_keeps_findings_but_drops_unconnected_libraries(self):
+        full, g = self.build(), self.build(min_risk=0)
+        self.assertEqual(g["summary"]["buckets"], full["summary"]["buckets"])
+        # web/package-lock.json has a library but no finding, so only the unfiltered graph has it.
+        self.assertEqual(self.edge_set(full) - self.edge_set(g), {
+            ("file:web/package-lock.json", "depends_on", "lib:npm:jsonwebtoken@9.0.2"),
+        })
+        self.assertEqual({n["id"] for n in full["nodes"]} - {n["id"] for n in g["nodes"]},
+                         {"file:web/package-lock.json", "lib:npm:jsonwebtoken@9.0.2"})
+        self.assertLessEqual(self.edge_set(g), self.edge_set(full))
+        self.assert_consistent(g)
+
+    def test_build_graph_accepts_any_iterable_of_bucket_names(self):
+        expected = self.build(buckets={"DO NOW", "PLAN LATER"})
+        self.assertEqual(expected["summary"]["buckets"]["PLAN LATER"], 1)
+        for label, buckets in (
+            ("generator", (b for b in ["DO NOW", "PLAN LATER"])),
+            ("lowercase", ["do now", "plan later"]),
+            ("one string", "DO NOW,PLAN LATER"),
+        ):
+            with self.subTest(label):
+                self.assertEqual(self.build(buckets=buckets), expected)
+
+    def test_build_graph_rejects_invalid_filters(self):
+        for filters in (
+            {"buckets": ["NOPE"]}, {"buckets": [""]}, {"buckets": []},
+            {"min_risk": -1}, {"min_risk": 101}, {"min_risk": 150}, {"min_risk": float("nan")},
+            {"min_risk": True}, {"min_risk": False}, {"min_risk": "50"},
+        ):
+            with self.subTest(filters=filters):
+                with self.assertRaises(ValueError):
+                    self.build(**filters)
 
     def test_combined_filters_and_empty_result(self):
         g = self.build(buckets={"DO NOW", "KEEP FLEXIBLE"}, min_risk=70)
@@ -561,6 +593,32 @@ class TestGraphFilters(unittest.TestCase):
             with open(out, encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh), json.loads(r.stdout))
 
+    def test_cli_graph_out_mermaid_without_graph(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out.mmd")
+            r = self.run_cli("--graph-out", out, "--graph-format", "mermaid", "--graph-bucket", "DO NOW")
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out, encoding="utf-8") as fh:
+                written = fh.read()
+        direct = self.run_cli("--graph", "--graph-format", "mermaid", "--graph-bucket", "DO NOW")
+        self.assertEqual(written.strip(), direct.stdout.strip())
+        self.assertTrue(written.startswith("flowchart LR"))
+        self.assertIn("DO NOW", written)
+        self.assertNotIn("SKIPPED", written)
+
+    def test_cli_min_risk_accepts_0_and_100(self):
+        full = json.loads(self.run_cli("--graph").stdout)
+        for min_risk in (0, 100):
+            with self.subTest(min_risk=min_risk):
+                r = self.run_cli("--graph", "--graph-min-risk", str(min_risk))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                g = json.loads(r.stdout)
+                uses = [e for e in g["edges"] if e["relation"] == "uses"]
+                self.assertEqual(uses, [e for e in full["edges"]
+                                        if e["relation"] == "uses" and e["risk_score"] >= min_risk])
+                self.assertTrue(uses)
+                self.assert_consistent(g)
+
     def test_bucket_filter_when_scripts_dir_is_not_on_path(self):
         code = (
             "import sys\n"
@@ -581,6 +639,7 @@ class TestGraphFilters(unittest.TestCase):
         for args, message in (
             (("--graph", "--graph-bucket", "NOPE"), "unknown bucket"),
             (("--graph", "--graph-bucket", "DO NOW,"), "unknown bucket"),
+            (("--graph", "--graph-bucket", ""), "unknown bucket"),
             (("--graph", "--graph-min-risk", "-1"), "between 0 and 100"),
             (("--graph", "--graph-min-risk", "101"), "between 0 and 100"),
             (("--graph", "--graph-min-risk", "high"), "invalid int value"),

@@ -1875,7 +1875,8 @@ def main():
                     help="keep only graph findings in this bucket: DO NOW, PLAN LATER, KEEP FLEXIBLE, SKIPPED "
                          "(repeatable or comma-separated)")
     ap.add_argument("--graph-min-risk", type=int, metavar="0-100",
-                    help="keep only graph findings with at least this risk score")
+                    help="keep only graph findings with at least this risk score "
+                         "(0 keeps every finding, but still drops libraries of files without findings)")
     ap.add_argument("--max-per-rule", type=int, default=None,
                     help="cap hits shown per rule in --full markdown (default: unlimited)")
     ap.add_argument("--exclude", action="append", default=[], help="glob to skip (repeatable)")

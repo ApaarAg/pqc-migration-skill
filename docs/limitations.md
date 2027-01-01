@@ -63,7 +63,7 @@ Applies to **`v1.1.0`** (`origin/main`, `de6989c`, `SKILL_VERSION = "1.1.0"`). T
 ### `scan_repo.py`
 - Positional: `repo`.
 - Mutually exclusive stdout modes: `--json`, `--full`, `--sarif`, `--cbom`, `--graph` (default: compact markdown summary).
-- Other flags: `--graph-format {json,mermaid}` (default `json`), `--graph-bucket BUCKET` (`DO NOW`, `PLAN LATER`, `KEEP FLEXIBLE`, `SKIPPED`; case-insensitive, repeatable or comma-separated) and `--graph-min-risk 0-100` (both require `--graph` or `--graph-out`; libraries of files without a matching finding are left out), `--max-per-rule INT` (requires `--full`, `>= 1`), `--exclude GLOB` (repeatable), `--ignore-file PATH`, `--fail-on {HIGH,MEDIUM,LOW}` (case-insensitive), `--baseline PATH` and `--write-baseline PATH` (mutually exclusive), `--diff REF`, combinable single-pass file outputs `--json-out`, `--cbom-out`, `--graph-out`, `--sarif-out`.
+- Other flags: `--graph-format {json,mermaid}` (default `json`), `--max-per-rule INT` (requires `--full`, `>= 1`), `--exclude GLOB` (repeatable), `--ignore-file PATH`, `--fail-on {HIGH,MEDIUM,LOW}` (case-insensitive), `--baseline PATH` and `--write-baseline PATH` (mutually exclusive), `--diff REF`, combinable single-pass file outputs `--json-out`, `--cbom-out`, `--graph-out`, `--sarif-out`.
 - Exit codes: `0` clean, `1` finding at/above `--fail-on`, `2` invalid directory / `.pqcignore` error / baseline error / `--diff` error / write failure / usage error.
 - Limits: `MAX_BYTES = 1_000_000`, `MAX_LINE_LEN = 2000`, `MAX_BASELINE_BYTES = 5_000_000`, `MAX_PQCIGNORE_BYTES = 1_000_000`, `MAX_SKIPPED_FILES_PER_REASON = 50`.
 
