@@ -1898,6 +1898,7 @@ def main():
         ap.error("--max-per-rule requires --full")
     if args.baseline and args.write_baseline:
         ap.error("--baseline and --write-baseline cannot be used together")
+    scripts_dir = os.path.dirname(os.path.abspath(__file__))
     graph_buckets = None
     if args.graph_bucket is not None or args.graph_min_risk is not None:
         if not (args.graph or args.graph_out):
@@ -1905,6 +1906,8 @@ def main():
         if args.graph_min_risk is not None and not 0 <= args.graph_min_risk <= 100:
             ap.error("--graph-min-risk must be between 0 and 100")
         if args.graph_bucket is not None:
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
             from graph import parse_buckets
             try:
                 graph_buckets = parse_buckets(args.graph_bucket)
@@ -1996,7 +1999,6 @@ def main():
             return False
         return True
 
-    scripts_dir = os.path.dirname(os.path.abspath(__file__))
     lockfile_deps = None
     if want_inventory or want_html:
         if scripts_dir not in sys.path:

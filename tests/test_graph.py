@@ -561,6 +561,22 @@ class TestGraphFilters(unittest.TestCase):
             with open(out, encoding="utf-8") as fh:
                 self.assertEqual(json.load(fh), json.loads(r.stdout))
 
+    def test_bucket_filter_when_scripts_dir_is_not_on_path(self):
+        code = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import scan_repo\n"
+            "sys.path.remove(sys.argv[1])\n"
+            "sys.argv = ['scan_repo.py', sys.argv[2], '--graph', '--graph-bucket', 'DO NOW']\n"
+            "sys.exit(scan_repo.main())\n"
+        )
+        r = subprocess.run(
+            [sys.executable, "-c", code, SCRIPTS_DIR, SAMPLE_REPO],
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout, self.run_cli("--graph", "--graph-bucket", "DO NOW").stdout)
+
     def test_cli_rejects_invalid_filters(self):
         for args, message in (
             (("--graph", "--graph-bucket", "NOPE"), "unknown bucket"),
